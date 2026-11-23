@@ -112,7 +112,7 @@
 #define BATTERY_KALMAN_H
 
 // Version de la librairie (source UNIQUE — agrégée par src/liste_lib.h)
-#define __BATTERYKALMAN_H_VERSION__ "2.4.0"
+#define __BATTERYKALMAN_H_VERSION__ "2.4.1"
 
 #include <Arduino.h>
 #include <math.h>
@@ -1817,7 +1817,28 @@ public:
     bool  isSoCKnown() { return phase != PHASE_BOOTSTRAP; }
 
     float getEffectiveCapacity() const {
-        if (kalman->initialized && kalman->C_hat > 1.0f) return kalman->C_hat;
+        // ── v2.4.1 — GARDE CROISÉE SUR LA CAPACITÉ PUBLIÉE ──────────────
+        // POURQUOI (mesuré sur le Coulométre, 23/11/2026) : `C_hat` valait
+        // 26,07 Ah alors que la capacité indépendante (modèle d'usure) donnait
+        // 9,4 Ah, et la campagne de décharge situait la capacité réelle entre
+        // 16 et 21 Ah. `C_hat` était PÉRIMÉ (n_upd = 6 : plus aucun segment
+        // validé depuis longtemps) et pourtant PRIORITAIRE — il masquait donc
+        // l'unique référence qui ne dépend pas du SoC.
+        // Conséquence : le SoC décroissait 2 à 3× trop lentement (58 % affichés
+        // à 10,3 V sur une batterie vide).
+        //
+        // Règle : on applique à la capacité PUBLIÉE la même garde croisée que
+        // celle déjà utilisée pour rejeter un segment (§crossGuard). Au-delà de
+        // `_crossGuardRel` (40 % par défaut) d'écart avec la capacité
+        // indépendante, c'est l'USURE qui fait foi — elle ne dépend ni des
+        // ancres, ni du SoC, donc elle ne peut pas être faussée par eux.
+        if (kalman->initialized && kalman->C_hat > 1.0f) {
+            if (_capacityPrior > 1.0f && _crossGuardRel > 0.0f) {
+                float gap = fabsf(kalman->C_hat - _capacityPrior) / _capacityPrior;
+                if (gap > _crossGuardRel) return _capacityPrior;
+            }
+            return kalman->C_hat;
+        }
         // v2.0.0 — REPLI SUR LA CAPACITÉ INDÉPENDANTE.
         // Depuis que les segments ancrés sur une hypothèse peuvent être rejetés,
         // `C_hat` peut légitimement rester à 0 (aucune ancre mesurée n'a encore
@@ -2141,6 +2162,37 @@ public:
     void setCapacityPrior(float ah, float tolRel = SEG_CROSS_GUARD_REL) {
         _capacityPrior = (isfinite(ah) && ah > 0.0f) ? ah : 0.0f;
         _crossGuardRel = (isfinite(tolRel) && tolRel > 0.0f) ? tolRel : 0.0f;
+    }
+
+    /**
+     * @brief v2.4.1 — INJECTE une capacité MESURÉE (Ah) comme capacité apprise.
+     *
+     * POURQUOI : avant, la seule façon de corriger un `C_hat` faux était
+     * `resetLearning()`, qui repasse en `PHASE_BOOTSTRAP` (le SoC devient
+     * « inconnu ») et efface les compteurs. Ici on écrit la valeur ET on
+     * resserre l'incertitude (`P[0][0]`), sans toucher à la phase ni au SoC.
+     *
+     * Usage type : après un cycle complet mesuré (plein → vide), injecter la
+     * capacité réellement observée. `C_hat` repart alors d'une valeur vraie et
+     * l'apprentissage la fera évoluer.
+     *
+     * ⚠️ Ne PAS l'appeler à chaque échantillon : c'est une correction
+     * d'exploitation, pas un filtrage. Un `ah <= 0` ou non fini est ignoré.
+     */
+    void setCapacity(float ah) {
+        if (!isfinite(ah) || ah <= 0.0f) return;
+        kalman->C_hat       = ah;
+        kalman->initialized = true;
+        // ⚠️ La valeur MESURÉE devient AUSSI la référence indépendante :
+        // sans cela, la garde croisée de `getEffectiveCapacity()` rejetterait
+        // la valeur injectée (elle divergerait de l'ancienne usure) et la
+        // correction serait sans effet — défaut attrapé par
+        // `tests/verif_garde_capacite.cpp` (cas 5).
+        _capacityPrior = ah;
+        const KalmanTuning& t = getTuning();
+        kalman->P[0][0] = min(t.p_init_C * 0.01f, kalman->P[0][0]);
+        if (kalman->P[0][0] <= 0.0f) kalman->P[0][0] = t.p_init_C * 0.01f;
+        state_dirty = true;
     }
     float getCapacityPrior() const { return _capacityPrior; }
 

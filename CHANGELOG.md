@@ -1,5 +1,38 @@
 # Changelog - BatteryKalman
 
+## [2.4.1] - 2026-11-23
+
+### Corrigé
+
+- **`getEffectiveCapacity()` : garde croisée sur la capacité PUBLIÉE.** `C_hat`
+  était prioritaire *sans condition* sur la capacité indépendante (usure). Or il
+  peut être **périmé** : mesuré sur le Coulométre le 23/11/2026, `C_hat` valait
+  **26,07 Ah** alors que l'usure donnait **9,4 Ah** et que la campagne de
+  décharge situait la capacité réelle entre **16 et 21 Ah** — avec `n_upd = 6`,
+  c'est-à-dire plus aucun segment validé depuis longtemps.
+  Conséquence en exploitation : le SoC décroissait 2 à 3× trop lentement
+  (**58 % affichés à 10,3 V** sur une batterie vide).
+  Désormais, au-delà de `_crossGuardRel` (40 % par défaut) d'écart avec la
+  capacité indépendante, **c'est l'usure qui fait foi** : elle ne dépend ni des
+  ancres ni du SoC, donc elle ne peut pas être faussée par eux. Même règle que
+  celle qui rejette déjà un segment incohérent.
+
+### Ajouté
+
+- **`setCapacity(float ah)`** — injecte une capacité **MESURÉE** (cycle complet
+  plein → vide) comme capacité apprise, **et** comme référence indépendante.
+  Avant, la seule correction possible passait par `resetLearning()`, qui repasse
+  en `PHASE_BOOTSTRAP` (SoC « inconnu ») et efface les compteurs.
+  Les valeurs `<= 0`, `NaN` et `inf` sont ignorées.
+
+### Vérifié
+
+- `tests/verif_garde_capacite.cpp` : 6 cas, **PASS** — dont le cas réel
+  `C_hat 26,07 / usure 9,4` (⇒ 9,4) et l'injection `setCapacity(18,5)` (⇒ 18,5).
+  ⚠️ Ce test a attrapé un défaut de la première version : `setCapacity()` ne
+  mettait pas à jour la référence, donc la garde rejetait la valeur injectée.
+- Coulométre : compilation croisée ESP8266 SUCCESS après bump.
+
 ## [2.4.0] - 2026-10-24
 
 ### 🐛 Corrigé — le ratio Peukert était une fonction DISCONTINUE
