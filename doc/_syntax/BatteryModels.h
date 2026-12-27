@@ -24,6 +24,8 @@ public:
     void setStubName(const char* n) { _stubName = n; }
     ChargeState detectChargeState(float, float, float) const { return State_REST; }
     float correctVoltageToOCV(float V, float, float, float, float* r, float*, float soc_ref = NAN) { (void)soc_ref; if (r) *r = 0.0f; return V; }
+    // v1.8.1 (#51) : BatteryKalman ramene l'OCV a 25 degC avant le cutoff.
+    float removeThermalCorrectionOCV(float V_cell, float) const { return V_cell; }
     float ocvToSoc(float, float) const { return 50.0f; }
     // v2.5.0 : socToOcv() et ocvAnchorUncertaintyPct() sont lus par
     // anchorSoCUncertaintyPct() — le stub rend une OCV franche (1 point).

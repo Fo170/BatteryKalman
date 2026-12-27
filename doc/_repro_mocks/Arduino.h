@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
+#include <math.h>      // isfinite/expf/... dans le namespace GLOBAL, comme Arduino.h
 #include <cstring>
 #include <algorithm>
 

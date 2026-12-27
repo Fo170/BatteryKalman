@@ -1,11 +1,13 @@
 // R7: verifie applyRecommendedRestLong() contre l'en-tete reel, par technologie.
+// Compilation :
+//   g++ -std=c++11 -I doc/_syntax -I src -I ../CoulombsAh/src -o doc/_repro_restlong_profile.exe doc/_repro_restlong_profile.cpp
 #include "BatteryKalman.h"
 #include <cstdio>
 
 SoCData       soc;
 KalmanState2D ks;
 BatteryModel  model;
-Coulomb       coulomb;
+Ah_GD         coulomb;
 BatteryKalman bk(&soc, &ks, &model, &coulomb);
 
 int main() {

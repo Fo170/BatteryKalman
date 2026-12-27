@@ -37,15 +37,33 @@ segment qui en découlait recevait `R_ancre` calculé sur cette même valeur.
   (`f_ancre = 1/(1 + u/dSoC)`) et la variance de mesure
   `R_ancre = anchorCapacityVariancePct(...)`. Ils ne peuvent pas diverger.
 
-### Corrigé (hors code)
+### Corrigé (hors code) — les harnais `doc/` recompilent
 
-- `doc/_syntax/test_bk.cpp` : `Coulomb` → `Ah_GD` (le compteur a été renommé et
-  le contrôle de compilation documenté ne compilait plus).
+- **Le compteur n'est plus mocké** : `doc/_syntax/Coulomb.h` et
+  `doc/_repro_mocks/Coulomb.h` sont **supprimés**. Ils redéfinissaient une classe
+  `Coulomb` qui n'existe plus depuis le renommage en `Ah_GD` (CoulombsAh) — et
+  réinventer un compteur dans un mock, c'est tester une autre librairie que
+  celle qui tourne. La librairie réelle est header-only et sans dépendance :
+  les harnais l'incluent (`-I ../CoulombsAh/src`) et utilisent `Ah_GD`
+  (`addAmpereHours()`, `getNetMicroCoulombs()`).
+- `doc/_syntax/test_bk.cpp` : `Coulomb` → `Ah_GD`.
 - `tests/verif_garde_capacite.cpp` : `#include <BatteryModel.h>` →
   `<BatteryModels.h>` (renommage v2.4.0) — le test de la v2.4.1 recompile et
   **PASS** (6 cas).
-- Les mocks `doc/_syntax/BatteryModels.h` et `doc/_repro_mocks/BatteryModels.h`
-  déclarent `socToOcv()` et `ocvAnchorUncertaintyPct()`.
+- Les mocks `BatteryModels.h` (les deux) déclarent `removeThermalCorrectionOCV()`
+  (v1.8.1 #51), `socToOcv()` et `ocvAnchorUncertaintyPct()` (v2.5.0).
+  `doc/_repro_mocks/Arduino.h` inclut `<math.h>` : `CoulombsAh.h` utilise
+  `isfinite` non qualifié, comme sur Arduino.
+- `doc/_repro_restore.cpp` (K9 e2e) : le contrôle portait sur `resetCount`, un
+  compteur de resets qui n'existe plus — depuis v1.9.0 le compteur est un
+  **odomètre monotone** que `BatteryKalman` ne remet jamais à zéro. Le contrôle
+  porte donc sur les µC (inchangés sur 60 échantillons).
+- `doc/_repro_fusion.cpp` : les attentes décrivaient la loi **v1.7.2** (REST à
+  alpha 0,10 fixe, pas de plafond). Mises à jour pour la loi **v1.8.0** : rampe
+  de repos (1,00 → 0,10 entre 5 et 30 min) et plafond
+  `REST_FUSE_MAX_DELTA_PCT` (2 points) — le harnais avance l'horloge simulée et
+  recalcule l'attendu avec cette loi. **PASS**.
+- `doc/_repro_restlong_profile.cpp` : `Coulomb` → `Ah_GD`.
 
 ### Vérifié
 
@@ -53,9 +71,11 @@ segment qui en découlait recevait `R_ancre` calculé sur cette même valeur.
   LiFePO4 2,5 pts sur plateau et 1 pt en zone pentue, NiFe 15 pts, même loi
   σ_C / R_ancre (25 Ah² pour 100 Ah / u=1 / dSoC=20).
 - Non-régression `BatteryModels` : sortie identique au bit près à la v2.3.0.
-- ⚠️ Les `doc/_repro_*.cpp` restent cassés par le renommage
-  `Coulomb` → `Ah_GD` et par `removeThermalCorrectionOCV` absent des mocks :
-  dette antérieure, non traitée ici.
+- **Les 10 `doc/_repro_*.cpp` et le contrôle de compilation recompilent**, et les
+  4 harnais exécutables donnent : `_repro_restore` K8/K9 **OK**,
+  `_repro_fusion` **PASS** (0 échec), `_repro_pseudo_rest` et
+  `_repro_restlong_profile` sorties cohérentes (C_reg −3,3 %, profil R7 par
+  technologie).
 
 ## [2.4.1] - 2026-11-23
 

@@ -100,18 +100,24 @@ The de-facto test harness is the set of standalone C++ reproductions in `doc/`, 
 `g++` (no Arduino toolchain needed):
 
 ```bash
-g++ -std=c++11 -I doc/_syntax -I src -fsyntax-only doc/_syntax/test_bk.cpp   # compile check
+g++ -std=c++11 -I doc/_syntax -I src -I ../CoulombsAh/src -fsyntax-only doc/_syntax/test_bk.cpp  # compile check
 g++ -O0 -o /tmp/r doc/_repro_ring.cpp && /tmp/r                 # K1
 g++ -O0 -o /tmp/r doc/_repro_restlong.cpp && /tmp/r             # K2/K3
 g++ -O0 -o /tmp/r doc/_repro_window.cpp && /tmp/r               # R1/R3
 g++ -O0 -o /tmp/r doc/_repro_noise.cpp && /tmp/r                # R6
 g++ -O0 -o /tmp/r doc/_repro_aging.cpp && /tmp/r                # K7
-g++ -std=c++11 -I doc/_repro_mocks -I src -o /tmp/r doc/_repro_restore.cpp && /tmp/r   # K8/K9
+g++ -std=c++11 -I doc/_repro_mocks -I src -I ../CoulombsAh/src -o /tmp/r doc/_repro_restore.cpp && /tmp/r   # K8/K9
 g++ -O0 -o /tmp/r doc/_repro_wrap.cpp && /tmp/r                 # K11
-g++ -std=c++11 -I doc/_repro_mocks -I src -o /tmp/r doc/_repro_pseudo_rest.cpp && /tmp/r  # P1/P2
-g++ -std=c++11 -I doc/_repro_mocks -I src -o /tmp/r doc/_repro_fusion.cpp && /tmp/r       # fusion SoC (1.7.2)
-g++ -std=c++11 -I doc/_syntax -I src -o /tmp/r doc/_repro_restlong_profile.cpp && /tmp/r  # R7
+g++ -std=c++11 -I doc/_repro_mocks -I src -I ../CoulombsAh/src -o /tmp/r doc/_repro_pseudo_rest.cpp && /tmp/r  # P1/P2
+g++ -std=c++11 -I doc/_repro_mocks -I src -I ../CoulombsAh/src -o /tmp/r doc/_repro_fusion.cpp && /tmp/r       # fusion SoC
+g++ -std=c++11 -I doc/_syntax -I src -I ../CoulombsAh/src -o /tmp/r doc/_repro_restlong_profile.cpp && /tmp/r  # R7
 ```
+
+⚠️ **`CoulombsAh` n'est PAS mocké** (v2.5.0) : les mocks `Coulomb.h` de
+`doc/_syntax/` et `doc/_repro_mocks/` ont été supprimés — la librairie réelle est
+header-only et sans dépendance, donc on utilise `../CoulombsAh/src` et la vraie
+classe `Ah_GD` (`addAmpereHours()`, `getNetMicroCoulombs()`…). Réinventer un
+compteur dans un mock, c'est tester une autre librairie que celle qui tourne.
 
 The library also compiles against the **real** `BatteryModels`/`CoulombsAh` headers with the
 same shim (`doc/_syntax/Arduino.h` provides `min`/`max`/`constrain`/`millis`/`micros` and a
@@ -126,7 +132,10 @@ g++ -std=c++11 -fsyntax-only -I ../BatteryModels/src -I ../CoulombsAh/src \
 mocks. **Both `BatteryModels.h` mocks must declare the 7-argument
 `correctVoltageToOCV(float V, float I, float T, float dt, float* r, float* v_pol,
 float soc_ref = NAN)`** — since 1.7.2 `update()` passes `soc_ref`, so a 6-argument mock
-breaks `test_bk.cpp`, `_repro_restore.cpp` and `_repro_pseudo_rest.cpp`.
+breaks `test_bk.cpp`, `_repro_restore.cpp` and `_repro_pseudo_rest.cpp`. They must also
+declare **`removeThermalCorrectionOCV(float V_cell, float T)`** (v1.8.1 #51) et, depuis
+v2.5.0, **`socToOcv(float soc, float T)`** + **`ocvAnchorUncertaintyPct(float V_cell)`**
+(lus par `anchorSoCUncertaintyPct()`).
 mocks (Arduino clock, Coulomb counter, BatteryModel) used by `_repro_restore.cpp`. Each
 reproduction prints an `AVANT`/`APRES` (before/after) verdict and is the ground truth for
 the corresponding fix (K/R ids). `doc/rest_long_tuning.md` documents the R6/R7 rationale.

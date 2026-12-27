@@ -3,14 +3,14 @@
 // ponctuelle (50 %) -> la pondération par dSoC² fait que le cycle profond
 // "recale" l'estimation. Objectif : rester proche de la capacité réelle.
 // Compilation :
-//   g++ -std=c++11 -I doc/_repro_mocks -I src -o doc/_repro_pseudo_rest.exe doc/_repro_pseudo_rest.cpp
+//   g++ -std=c++11 -I doc/_repro_mocks -I src -I ../CoulombsAh/src -o doc/_repro_pseudo_rest.exe doc/_repro_pseudo_rest.cpp
 #include "Arduino.h"
 #include "BatteryModels.h"
-#include "Coulomb.h"
+#include "CoulombsAh.h"
 #include "BatteryKalman.h"
 
 unsigned long g_millis = 0;
-static SoCData soc; static KalmanState2D ks; static BatteryModel model; static Coulomb coul;
+static SoCData soc; static KalmanState2D ks; static BatteryModel model; static Ah_GD coul;
 static BatteryKalman bk(&soc, &ks, &model, &coul);
 
 static const float C_TRUE = 60.0f;
@@ -27,7 +27,7 @@ static float socToOcv(float s) {
     return 12.2f;
 }
 static void core(float V, float I, float dt_s) {
-    coul.lastInterval = dt_s; coul.addMeasurement(I);
+    coul.addAmpereHours(I * dt_s / 3600.0f);
     g_millis += (unsigned long)(dt_s * 1000.0f);
     if (V < 10.0f) V = 10.0f;
     if (V > 14.30f) V = 14.30f;
