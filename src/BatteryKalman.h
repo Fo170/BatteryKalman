@@ -112,7 +112,7 @@
 #define BATTERY_KALMAN_H
 
 // Version de la librairie (source UNIQUE — agrégée par src/liste_lib.h)
-#define __BATTERYKALMAN_H_VERSION__ "2.4.1"
+#define __BATTERYKALMAN_H_VERSION__ "2.5.0"
 
 #include <Arduino.h>
 #include <math.h>
@@ -1285,6 +1285,42 @@ public:
     }
 
     /**
+     * @brief Incertitude de l'ancre de SoC — PAR TECHNOLOGIE (v2.5.0).
+     *
+     * `anchorSoCUncertainty(kind)` est une constante par NATURE d'ancre : ±1 pt
+     * pour un repos long, ±2 pts pour un pseudo-repos, ±5 pts pour l'hypothèse
+     * FLOAT. Elle ignore la CHIMIE — et c'est faux pour deux familles :
+     *
+     *   • **LiFePO4** : sur son plateau, 50 mV séparent 50 points de SoC. Une
+     *     ancre OCV y vaut jusqu'à **±29 points** (`tech_LiFePO4_plateauConfidence`) ;
+     *   • **NiFe / sodium** : OCV déclarée inexploitable, ±15 / ±10 points.
+     *
+     * Le modèle sait le dire (`BatteryModel::ocvAnchorUncertaintyPct()`). Ici on
+     * prend le **MAXIMUM** des deux : on ne peut que DOUTER davantage d'une ancre
+     * OCV, jamais moins — et pour une OCV franche (plomb, Li-ion, LTO, supercap)
+     * la valeur d'avant est rendue à l'identique.
+     *
+     * La tension de l'ancre est celle de l'OCV qui a produit ce SoC :
+     * `socToOcv(SoC_voltage)` à 25 °C (les tables sont à 25 °C), ramenée par
+     * cellule.
+     *
+     * @param kind Nature de l'ancre (ANCHOR_*)
+     * @return points de SoC (≥ base) ; la base seule pour FLOAT / inconnue
+     */
+    float anchorSoCUncertaintyPct(uint8_t kind) const {
+        float base = anchorSoCUncertainty(kind);
+        if (kind != ANCHOR_OCV_MESURE && kind != ANCHOR_PSEUDO_REST) return base;
+        if (!model || !data) return base;
+        const uint8_t cells = model->getCellCount();
+        if (cells == 0) return base;
+        float v_cell = model->socToOcv(data->SoC_voltage, 25.0f) / (float)cells;
+        if (!isfinite(v_cell)) return base;
+        float u = model->ocvAnchorUncertaintyPct(v_cell);
+        if (!isfinite(u) || u < 0.0f) return base;
+        return (u > base) ? u : base;
+    }
+
+    /**
      * @brief Écart-type de la capacité déduite d'un segment, en Ah.
      *
      *     C_measured = dAh / (dSoC/100)
@@ -1304,9 +1340,23 @@ public:
      * @return σ_C en Ah ; +Inf si les entrées interdisent le calcul
      */
     static float anchorCapacitySigma(float cRefAh, float dsocPct, uint8_t kind) {
-        if (!isfinite(cRefAh) || !isfinite(dsocPct)) return INFINITY;
+        return anchorCapacitySigmaPct(cRefAh, dsocPct, anchorSoCUncertainty(kind));
+    }
+
+    /**
+     * @brief σ_C pour une incertitude d'ancre DONNÉE en points de SoC (v2.5.0).
+     *
+     * Même loi que `anchorCapacitySigma()` — celle-ci ne prend plus la NATURE
+     * d'ancre mais l'incertitude elle-même, parce qu'elle dépend aussi de la
+     * CHIMIE (`anchorSoCUncertaintyPct()`).
+     *
+     * @param uAnchorPct Incertitude de l'ancre (points de SoC, ≥ 0)
+     */
+    static float anchorCapacitySigmaPct(float cRefAh, float dsocPct, float uAnchorPct) {
+        if (!isfinite(cRefAh) || !isfinite(dsocPct) || !isfinite(uAnchorPct)) return INFINITY;
         if (cRefAh <= 0.0f || dsocPct <= 0.0f) return INFINITY;
-        return cRefAh * (anchorSoCUncertainty(kind) / dsocPct);
+        if (uAnchorPct < 0.0f) uAnchorPct = 0.0f;
+        return cRefAh * (uAnchorPct / dsocPct);
     }
 
     /**
@@ -1314,7 +1364,12 @@ public:
      * @see anchorCapacitySigma
      */
     static float anchorCapacityVariance(float cRefAh, float dsocPct, uint8_t kind) {
-        float s = anchorCapacitySigma(cRefAh, dsocPct, kind);
+        return anchorCapacityVariancePct(cRefAh, dsocPct, anchorSoCUncertainty(kind));
+    }
+
+    /** @brief Variance d'ancre pour une incertitude donnée en points (v2.5.0). */
+    static float anchorCapacityVariancePct(float cRefAh, float dsocPct, float uAnchorPct) {
+        float s = anchorCapacitySigmaPct(cRefAh, dsocPct, uAnchorPct);
         if (!isfinite(s)) return INFINITY;
         return s * s;
     }
@@ -1517,7 +1572,7 @@ private:
         // aucune duplication : `R` dit « peu informatif », le score dit
         // « inutilisable ».
         _segQ = SegmentValidator::evaluate(
-            dSoC, anchorSoCUncertainty(anchor_end),
+            dSoC, anchorSoCUncertaintyPct(anchor_end),
             seg.dV_ema * 1000.0f,
             fabsf(seg.T_last - seg.T_start),
             seg.dI_ema,
@@ -1555,7 +1610,10 @@ private:
         // apportée par l'incertitude de l'ancre est celle de la propagation
         // standard : σ_C = C_ref·u_ancre/dSoC, R = σ_C².
         float R = kalman->R_measured;
-        float R_anchor = anchorCapacityVariance(C_ref, dSoC, anchor_end);
+        // v2.5.0 : l'incertitude de l'ancre dépend de la CHIMIE (plateau LiFePO4,
+        // OCV inexploitable du NiFe/sodium) — même valeur que pour le score.
+        float R_anchor = anchorCapacityVariancePct(C_ref, dSoC,
+                                                   anchorSoCUncertaintyPct(anchor_end));
         if (isfinite(R_anchor) && R_anchor > R) R = R_anchor;
 
         // v2.0.0 (W3) — INITIALISATION SUR HYPOTHÈSE.

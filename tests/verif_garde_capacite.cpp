@@ -11,7 +11,7 @@
 // ============================================================
 #include <cstdio>
 #include <cmath>
-#include <BatteryModel.h>
+#include <BatteryModels.h>
 #include <BatteryKalman.h>
 
 static int echecs = 0;

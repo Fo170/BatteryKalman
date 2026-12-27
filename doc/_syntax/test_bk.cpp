@@ -3,7 +3,7 @@
 SoCData       soc;
 KalmanState2D ks;
 BatteryModel  model;
-Coulomb       coulomb;
+Ah_GD         coulomb;
 BatteryKalman bk(&soc, &ks, &model, &coulomb);
 
 int main() {

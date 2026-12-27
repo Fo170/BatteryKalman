@@ -48,6 +48,19 @@ public:
                 return T[i][1] + (V-T[i][0])/(T[i+1][0]-T[i][0])*(T[i+1][1]-T[i][1]);
         return 50.0f;
     }
+    // v2.5.0 : lus par BatteryKalman::anchorSoCUncertaintyPct(). Le mock est un
+    // plomb a OCV franche : socToOcv() inverse la table ci-dessus, l'incertitude
+    // d'ancre vaut 1 point (valeur par defaut de techOcvAnchorUncertaintyPct).
+    float socToOcv(float soc, float) const {
+        static const float T[][2] = {{11.80f,0},{11.90f,20},{12.05f,40},{12.25f,60},{12.45f,80},{12.70f,100}};
+        if (soc <= 0.0f) return T[0][0];
+        if (soc >= 100.0f) return T[5][0];
+        for (int i = 0; i < 5; i++)
+            if (soc >= T[i][1] && soc <= T[i+1][1])
+                return T[i][0] + (soc-T[i][1])/(T[i+1][1]-T[i][1])*(T[i+1][0]-T[i][0]);
+        return 12.25f;
+    }
+    float ocvAnchorUncertaintyPct(float) const { return 1.0f; }
     uint8_t getCellCount() const { return 4; }
     float getNominalCapacity() const { return 100.0f; }
     float getMinVoltage() const { return minV; }

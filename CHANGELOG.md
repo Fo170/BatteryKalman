@@ -1,5 +1,62 @@
 # Changelog - BatteryKalman
 
+## [2.5.0] - 2026-12-27
+
+### Le problème
+
+`anchorSoCUncertainty(kind)` est une **constante par NATURE d'ancre** : ±1 point
+pour un repos long, ±2 pour un pseudo-repos, ±5 pour l'hypothèse FLOAT. Elle
+**ignore la chimie**. Or la valeur d'une ancre OCV dépend entièrement d'elle :
+
+- **LiFePO4** : sur son plateau (3,25–3,35 V sur 50 points de SoC, soit 2 mV
+  par point), une erreur de lecture de 5 mV vaut **2,5 points** de SoC ;
+- **NiFe / sodium** : OCV déclarée inexploitable → **15 / 10 points** ;
+- **plomb, Li-ion, LTO, supercap** : OCV franche → 1 point, comme avant.
+
+Une ancre de LiFePO4 sur son plateau était donc créditée de ±1 point, et le
+segment qui en découlait recevait `R_ancre` calculé sur cette même valeur.
+
+### Ajouté
+
+- **`anchorSoCUncertaintyPct(kind)`** — incertitude d'ancre **par technologie** :
+  le **maximum** entre la base par nature d'ancre et
+  `BatteryModel::ocvAnchorUncertaintyPct(V_cell)`, la tension de l'ancre étant
+  celle de l'OCV qui a produit ce SoC (`socToOcv(SoC_voltage)` à 25 °C, ramenée
+  par cellule). Maximum et non remplacement : on ne peut que DOUTER davantage
+  d'une ancre OCV, jamais moins — et une OCV franche rend exactement la valeur
+  d'avant. FLOAT / ancre inconnue : la base seule (ce n'est pas une lecture OCV).
+- **`anchorCapacitySigmaPct(cRefAh, dsocPct, uAnchorPct)`** et
+  **`anchorCapacityVariancePct(...)`** — la même loi `σ_C = C_ref·u/dSoC` (et
+  `R = σ_C²`) mais avec l'incertitude EN ARGUMENT ; `anchorCapacitySigma()` /
+  `anchorCapacityVariance()` délèguent désormais avec `anchorSoCUncertainty(kind)`.
+
+### Modifié
+
+- **`acceptSegment()`** — les DEUX consommateurs de l'incertitude d'ancre
+  reçoivent la valeur par technologie : le score de `SegmentValidator`
+  (`f_ancre = 1/(1 + u/dSoC)`) et la variance de mesure
+  `R_ancre = anchorCapacityVariancePct(...)`. Ils ne peuvent pas diverger.
+
+### Corrigé (hors code)
+
+- `doc/_syntax/test_bk.cpp` : `Coulomb` → `Ah_GD` (le compteur a été renommé et
+  le contrôle de compilation documenté ne compilait plus).
+- `tests/verif_garde_capacite.cpp` : `#include <BatteryModel.h>` →
+  `<BatteryModels.h>` (renommage v2.4.0) — le test de la v2.4.1 recompile et
+  **PASS** (6 cas).
+- Les mocks `doc/_syntax/BatteryModels.h` et `doc/_repro_mocks/BatteryModels.h`
+  déclarent `socToOcv()` et `ocvAnchorUncertaintyPct()`.
+
+### Vérifié
+
+- 17 assertions de l'étape : **TOUT OK** — plomb inchangé (1/2/5 pts),
+  LiFePO4 2,5 pts sur plateau et 1 pt en zone pentue, NiFe 15 pts, même loi
+  σ_C / R_ancre (25 Ah² pour 100 Ah / u=1 / dSoC=20).
+- Non-régression `BatteryModels` : sortie identique au bit près à la v2.3.0.
+- ⚠️ Les `doc/_repro_*.cpp` restent cassés par le renommage
+  `Coulomb` → `Ah_GD` et par `removeThermalCorrectionOCV` absent des mocks :
+  dette antérieure, non traitée ici.
+
 ## [2.4.1] - 2026-11-23
 
 ### Corrigé

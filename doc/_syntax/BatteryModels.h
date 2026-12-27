@@ -25,6 +25,10 @@ public:
     ChargeState detectChargeState(float, float, float) const { return State_REST; }
     float correctVoltageToOCV(float V, float, float, float, float* r, float*, float soc_ref = NAN) { (void)soc_ref; if (r) *r = 0.0f; return V; }
     float ocvToSoc(float, float) const { return 50.0f; }
+    // v2.5.0 : socToOcv() et ocvAnchorUncertaintyPct() sont lus par
+    // anchorSoCUncertaintyPct() — le stub rend une OCV franche (1 point).
+    float socToOcv(float, float) const { return 13.0f; }
+    float ocvAnchorUncertaintyPct(float) const { return 1.0f; }
     uint8_t getCellCount() const { return 4; }
     float getNominalCapacity() const { return 100.0f; }
     float getMinVoltage() const { return 10.0f; }
