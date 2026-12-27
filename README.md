@@ -3,7 +3,7 @@
 [![Arduino](https://img.shields.io/badge/Arduino-Compatible-blue)](https://www.arduino.cc/)
 [![PlatformIO](https://img.shields.io/badge/PlatformIO-Compatible-orange)](https://platformio.org/)
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.en.html)
-[![Version](https://img.shields.io/badge/Version-1.7.4-brightgreen.svg)](https://github.com/Fo170/BatteryKalman/releases)
+[![Version](https://img.shields.io/badge/Version-2.5.1-brightgreen.svg)](https://github.com/Fo170/BatteryKalman/releases)
 [![GitHub Repository](https://img.shields.io/badge/GitHub-Fo170/BatteryKalman-blue)](https://github.com/Fo170/BatteryKalman)
 [![Compatible: BatteryModels](https://img.shields.io/badge/Compatible-BatteryModels%20v1.6.9%2B-success)](https://github.com/Fo170/BatteryModels)
 
