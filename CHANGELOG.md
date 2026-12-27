@@ -1,5 +1,13 @@
 # Changelog - BatteryKalman
 
+## [2.5.1] - 2026-12-27 — garde pointeurs nuls
+
+### Corrigé
+
+- `update()` : garde `data && kalman && model` en tête. Le constructeur accepte des
+  pointeurs bruts (non validés) et seul `ahMeter` était gardé (`ahMeter ? … : …`) :
+  un `BatteryKalman(nullptr, …)` faisait un déréférencement nul dans `update()`.
+
 ## [2.5.0] - 2026-12-27
 
 ### Le problème

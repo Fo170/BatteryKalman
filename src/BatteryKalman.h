@@ -112,7 +112,7 @@
 #define BATTERY_KALMAN_H
 
 // Version de la librairie (source UNIQUE — agrégée par src/liste_lib.h)
-#define __BATTERYKALMAN_H_VERSION__ "2.5.0"
+#define __BATTERYKALMAN_H_VERSION__ "2.5.1"
 
 #include <Arduino.h>
 #include <math.h>
@@ -1696,6 +1696,7 @@ public:
      *             (τ_pol 12 s → 1200 s, τ2 300 s → 8,3 h, τ_hyst 2000 s → 55 h).
      */
     void update(float V, float I, float T, float dt_s = 0.1f) {
+        if (!data || !kalman || !model) return;   // garde : constructeur avec pointeur nul
         temp_c_last = T;
         if (!isfinite(dt_s) || dt_s <= 0.0f) dt_s = 0.1f;
         float dt_h = dt_s / 3600.0f;
